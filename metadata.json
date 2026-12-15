@@ -1,0 +1,6 @@
+{
+  "name": "Madinatul Nur: Al-Hayah",
+  "description": "Game 3D Open World Peradaban Islam: jelajahi kota, pilih alur perjuangan dakwah atau kehidupan dalam naungan Daulah Islam, bekerja dalam profesi halal, menuntut ilmu, berkendara, dan membangun rumah, masjid, sekolah, serta rumah sakit sesuai syariat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
