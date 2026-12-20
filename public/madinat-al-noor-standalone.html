@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Madinat Al-Noor: Amanah — Prototipe 3D Standalone</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0d1a1e;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      color: #f4eee1;
+      user-select: none;
+    }
+    #viewport { position: fixed; inset: 0; width: 100%; height: 100%; }
+    .hud-card {
+      position: fixed;
+      background: rgba(11, 24, 21, 0.88);
+      border: 1px solid rgba(208, 168, 86, 0.36);
+      border-radius: 12px;
+      padding: 12px 15px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      pointer-events: auto;
+    }
+    #hud-tl { top: 14px; left: 14px; min-width: 265px; }
+    #hud-tr { top: 14px; right: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+    #hud-bl { bottom: 14px; left: 14px; display: flex; gap: 10px; align-items: center; font-size: 12px; }
+    #hud-br { bottom: 14px; right: 14px; text-align: right; min-width: 150px; }
+    #mission-banner {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(13, 30, 26, 0.92);
+      border: 1px solid rgba(245, 185, 66, 0.48);
+      border-radius: 10px; padding: 8px 16px;
+      font-size: 13px; text-align: center;
+      max-width: min(460px, 60vw);
+      pointer-events: none;
+    }
+    #adzan-toast {
+      position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+      background: #c89b3c; color: #0c1815;
+      font-weight: 700; font-size: 12px;
+      border-radius: 8px; padding: 6px 14px;
+      opacity: 0; transition: opacity 0.4s;
+      pointer-events: none;
+    }
+    #adzan-toast.show { opacity: 1; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .clock { font-variant-numeric: tabular-nums; font-weight: 700; color: #f6cf78; font-size: 15px; }
+    .sub { font-size: 11px; color: #a7c4bb; margin-top: 2px; }
+    .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 9px; padding-top: 9px; border-top: 1px solid rgba(208, 168, 86, 0.2); }
+    .label { font-size: 10px; letter-spacing: 0.06em; color: #c8a253; font-weight: 600; }
+    .val { font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 700; color: #f8f2e4; }
+    .bar-bg { margin-top: 7px; height: 7px; width: 100%; background: #07100e; border-radius: 99px; overflow: hidden; border: 1px solid rgba(208, 168, 86, 0.2); }
+    .bar-fill { height: 100%; width: 90%; background: #26b888; transition: width 0.2s, background 0.2s; }
+    button {
+      background: #17362d; color: #f5e6bf;
+      border: 1px solid rgba(208, 168, 86, 0.35);
+      border-radius: 7px; padding: 5px 9px;
+      font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: #214e41; }
+    .speed-num { font-variant-numeric: tabular-nums; font-size: 28px; font-weight: 800; color: #f6cf78; line-height: 1; }
+    #minimap { background: #102420; border-radius: 8px; border: 1px solid rgba(208, 168, 86, 0.3); }
+    #fallback-msg {
+      position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+      background: #0d1a1e; padding: 32px; text-align: center;
+    }
+    #fallback-msg.show { display: flex; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="viewport"></div>
+  <div id="fallback-msg">
+    <div>
+      <h2>WebGL Tidak Tersedia di Perangkat Ini</h2>
+      <p style="margin-top:8px;color:#b2c4bd;">Silakan buka file ini di browser modern dengan akselerasi WebGL aktif.</p>
+    </div>
+  </div>
+
+  <!-- Top-Left: Clock, Prayer, Dual Character, Economy & Amanah -->
+  <div id="hud-tl" class="hud-card">
+    <div class="row">
+      <div>
+        <span class="clock" id="hud-clock">17:08</span>
+        <span style="margin:0 5px;color:#6e8880;">·</span>
+        <span id="hud-prayer" style="font-size:13px;font-weight:600;">Ashar</span>
+      </div>
+      <button id="btn-swap">[C] Ke Layla</button>
+    </div>
+    <div class="sub" id="hud-char">Tariq Al-Mansur · Distrik Pasar &amp; Pelabuhan</div>
+    <div class="metrics">
+      <div>
+        <div class="label">HARTA HALAL</div>
+        <div class="val" id="hud-dinar">160 D</div>
+      </div>
+      <div>
+        <div class="label">AMANAH</div>
+        <div class="val" id="hud-amanah">92%</div>
+      </div>
+    </div>
+    <div class="bar-bg"><div class="bar-fill" id="amanah-bar"></div></div>
+    <div class="row" style="margin-top:8px;">
+      <button id="btn-radio">Radio: Off</button>
+      <button id="btn-time">Geser Waktu +3j</button>
+    </div>
+  </div>
+
+  <!-- Center Top: Active Delivery Mini-Mission -->
+  <div id="mission-banner">
+    <strong id="mission-title">Misi Logistik Baitul Mal</strong><br />
+    <span id="mission-desc" style="color:#d6e2dc;">Ambil paket pangan di <b>Gudang Pelabuhan</b> (suar emas).</span>
+  </div>
+  <div id="adzan-toast">Waktu Shalat Tiba — Suasana Kota Menenang sejenak</div>
+
+  <!-- Top-Right: Minimap -->
+  <div id="hud-tr" class="hud-card">
+    <svg id="minimap" width="128" height="128" viewBox="-70 -70 140 140">
+      <rect x="14" y="-70" width="56" height="140" fill="#175968" />
+      <rect x="-8" y="-70" width="16" height="140" fill="#3a4547" />
+      <rect x="-70" y="-8" width="84" height="16" fill="#3a4547" />
+      <rect x="-24" y="-34" width="10" height="10" rx="2" fill="#218c74" />
+      <circle cx="42" cy="-24" r="10" fill="#1b878f" />
+      <circle id="mm-pickup" cx="8" cy="36" r="4.5" fill="#f5b942" />
+      <circle id="mm-drop" cx="-19" cy="-29" r="4.5" fill="#26c485" visibility="hidden" />
+      <g id="mm-player">
+        <polygon points="0,-6 4.5,5 0,2.5 -4.5,5" fill="#ffffff" />
+      </g>
+    </svg>
+    <a href="/" style="font-size:10px;color:#d6be86;text-decoration:none;">← Kembali ke Aplikasi Utama</a>
+  </div>
+
+  <!-- Bottom-Left: Controls -->
+  <div id="hud-bl" class="hud-card">
+    <span><b>WASD/Panah</b> Gerak</span>
+    <span><b>Shift</b> Lari</span>
+    <span><b>E</b> Mobil EV</span>
+    <span><b>C</b> Tariq/Layla</span>
+    <span><b>Mouse</b> Putar Kamera</span>
+  </div>
+
+  <!-- Bottom-Right: Speedometer -->
+  <div id="hud-br" class="hud-card">
+    <div class="label" id="mode-label">JALAN KAKI</div>
+    <div class="speed-num"><span id="hud-speed">0</span> <span style="font-size:12px;color:#b8cfc7;">km/j</span></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch {
+      document.getElementById('fallback-msg').classList.add('show');
+      throw new Error('WebGL unavailable');
+    }
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.92;
+    document.getElementById('viewport').appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x6e95b5);
+    scene.fog = new THREE.FogExp2(0xe9c492, 0.0042);
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 420);
+
+    // Lighting
+    const hemi = new THREE.HemisphereLight(0xaed3f5, 0x997f5c, 0.85);
+    scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xffcb85, 2.3);
+    sun.position.set(45, 36, 25);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -65;
+    sun.shadow.camera.right = 65;
+    sun.shadow.camera.top = 65;
+    sun.shadow.camera.bottom = -65;
+    scene.add(sun);
+
+    // Shared materials
+    const mSand = new THREE.MeshStandardMaterial({ color: 0xe6d4b3, roughness: 0.84 });
+    const mPlaster = new THREE.MeshStandardMaterial({ color: 0xf2e7d2, roughness: 0.78 });
+    const mAsphalt = new THREE.MeshStandardMaterial({ color: 0x3b4146, roughness: 0.88 });
+    const mTurquoise = new THREE.MeshPhysicalMaterial({ color: 0x1b808e, roughness: 0.22, metalness: 0.2, clearcoat: 0.8 });
+    const mGold = new THREE.MeshStandardMaterial({ color: 0xdba946, roughness: 0.3, metalness: 0.82 });
+    const mGlass = new THREE.MeshPhysicalMaterial({ color: 0x2f6070, roughness: 0.14, metalness: 0.45, clearcoat: 0.9 });
+    const mLampGlow = new THREE.MeshStandardMaterial({ color: 0xffebb8, emissive: 0xffb347, emissiveIntensity: 0.8 });
+
+    // Ground (west land) + Turquoise Harbor Sea (east x > 14)
+    const land = new THREE.Mesh(new THREE.PlaneGeometry(140, 220), new THREE.MeshStandardMaterial({ color: 0xd8c4a0, roughness: 0.95 }));
+    land.rotation.x = -Math.PI / 2;
+    land.position.set(-56, 0, 0);
+    land.receiveShadow = true;
+    scene.add(land);
+
+    const waterGeo = new THREE.PlaneGeometry(140, 220, 24, 28);
+    waterGeo.rotateX(-Math.PI / 2);
+    const wPos = waterGeo.attributes.position;
+    const wBase = new Float32Array(wPos.count);
+    for (let i = 0; i < wPos.count; i++) wBase[i] = wPos.getY(i);
+    const water = new THREE.Mesh(waterGeo, new THREE.MeshPhysicalMaterial({
+      color: 0x238a99, roughness: 0.15, metalness: 0.25, clearcoat: 0.95, transparent: true, opacity: 0.92
+    }));
+    water.position.set(84, -0.35, 0);
+    scene.add(water);
+
+    // Coastal Road & Cross Intersection
+    const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(13, 150), mAsphalt);
+    roadNS.rotation.x = -Math.PI / 2; roadNS.position.set(0, 0.02, 0); roadNS.receiveShadow = true;
+    scene.add(roadNS);
+    const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(82, 12), mAsphalt);
+    roadEW.rotation.x = -Math.PI / 2; roadEW.position.set(-28, 0.025, 0); roadEW.receiveShadow = true;
+    scene.add(roadEW);
+    for (let z = -66; z <= 66; z += 10) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 4.4), mPlaster);
+      dash.rotation.x = -Math.PI / 2; dash.position.set(0, 0.035, z); scene.add(dash);
+    }
+
+    // Seawall & elevated monorail viaduct with moving tram
+    const seawall = new THREE.Mesh(new THREE.BoxGeometry(2, 1.4, 180), mSand);
+    seawall.position.set(14, -0.1, 0); scene.add(seawall);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.7, 170), mSand);
+    deck.position.set(17.5, 7.2, 0); scene.add(deck);
+    for (let z = -72; z <= 72; z += 24) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.8, 7.4, 1.8), mSand);
+      pier.position.set(17.5, 3.5, z); scene.add(pier);
+    }
+    const tram = new THREE.Group();
+    const tramBody = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.3, 14), new THREE.MeshStandardMaterial({ color: 0xf4f7f8, roughness: 0.25 }));
+    tramBody.position.y = 1.4; tram.add(tramBody);
+    const tramWin = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.85, 11.5), mGlass);
+    tramWin.position.y = 1.6; tram.add(tramWin);
+    tram.position.set(17.5, 7.6, 0);
+    scene.add(tram);
+
+    // Streetlamps turning on at Maghrib
+    for (let z = -54; z <= 54; z += 18) {
+      for (const sx of [-7.8, 7.8]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.2, 8), new THREE.MeshStandardMaterial({ color: 0x202729 }));
+        pole.position.set(sx, 2.6, z); scene.add(pole);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 10), mLampGlow);
+        head.position.set(sx, 5.35, z); scene.add(head);
+      }
+    }
+
+    // Modern Waterfront Mosque (4 minarets + turquoise dome)
+    const mosque = new THREE.Group();
+    const mIsland = new THREE.Mesh(new THREE.BoxGeometry(28, 1.4, 28), mPlaster);
+    mIsland.position.y = 0.5; mosque.add(mIsland);
+    const mHall = new THREE.Mesh(new THREE.BoxGeometry(17, 7.5, 17), mSand);
+    mHall.position.y = 4.9; mHall.castShadow = true; mosque.add(mHall);
+    const mDome = new THREE.Mesh(new THREE.SphereGeometry(5.6, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), mTurquoise);
+    mDome.position.y = 8.6; mDome.castShadow = true; mosque.add(mDome);
+    const mFinial = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 2.6, 8), mGold);
+    mFinial.position.y = 15.2; mosque.add(mFinial);
+    for (const [mx, mz] of [[-10, -10], [10, -10], [-10, 10], [10, 10]]) {
+      const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 20, 10), mPlaster);
+      sh.position.set(mx, 11.2, mz); sh.castShadow = true; mosque.add(sh);
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.85, 3.8, 10), mTurquoise);
+      sp.position.set(mx, 23.0, mz); mosque.add(sp);
+    }
+    mosque.position.set(42, 0, -24);
+    scene.add(mosque);
+
+    // Dapur Umum Baitul Mal & Market Kiosks + Solar Skyscrapers
+    const baitulMal = new THREE.Mesh(new THREE.BoxGeometry(10, 5.2, 10), mPlaster);
+    baitulMal.position.set(-19, 2.6, -29); baitulMal.castShadow = true; scene.add(baitulMal);
+    const bmDome = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mTurquoise);
+    bmDome.position.set(-19, 5.2, -29); scene.add(bmDome);
+
+    const colliders = [{ x: -19, z: -29, hw: 5.5, hd: 5.5 }];
+    const awningCols = [0x9e3b24, 0x1e6b52, 0xc9922c, 0x265678];
+    for (let i = 0; i < 4; i++) {
+      const kz = 14 + i * 10;
+      const stall = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.2, 4.4), mSand);
+      stall.position.set(-11.5, 1.1, kz); stall.castShadow = true; scene.add(stall);
+      const awn = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.25, 5.0), new THREE.MeshStandardMaterial({ color: awningCols[i] }));
+      awn.position.set(-11.5, 2.9, kz); scene.add(awn);
+      colliders.push({ x: -11.5, z: kz, hw: 2.1, hd: 2.5 });
+    }
+    // Futuristic green glass towers with solar roofs
+    for (const [bx, bz, bw, bh] of [[-36, -34, 12, 34], [-38, -14, 14, 42], [-36, 18, 13, 38], [-38, 42, 12, 30]]) {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bw), mGlass);
+      tower.position.set(bx, bh * 0.5, bz); tower.castShadow = true; scene.add(tower);
+      const solar = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.72, 0.25, bw * 0.72), new THREE.MeshStandardMaterial({ color: 0x162b42, metalness: 0.85, roughness: 0.2 }));
+      solar.position.set(bx, bh + 0.8, bz); solar.rotation.z = -0.22; scene.add(solar);
+      colliders.push({ x: bx, z: bz, hw: bw * 0.52, hd: bw * 0.52 });
+    }
+
+    // Harbor yachts
+    const boats = [];
+    for (const [bx, bz] of [[28, 10], [34, -2], [30, 34]]) {
+      const b = new THREE.Group();
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 6.8), mPlaster);
+      hull.position.y = 0.35; b.add(hull);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.8, 3.0), mGlass);
+      cab.position.set(0, 1.0, -0.4); b.add(cab);
+      b.position.set(bx, -0.1, bz); scene.add(b); boats.push(b);
+    }
+
+    // Supply Mission Beacons (Gudang Pelabuhan -> Dapur Umum Baitul Mal)
+    const pickupPos = { x: 8, z: 36 };
+    const dropPos = { x: -19, z: -29 };
+    const makeBeacon = (col) => {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.0, 28), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.88 }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.8, 1.0), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.5 }));
+      box.position.y = 1.1; g.add(box);
+      return g;
+    };
+    const pickupBeacon = makeBeacon(0xf5b942);
+    pickupBeacon.position.set(pickupPos.x, 0, pickupPos.z); scene.add(pickupBeacon);
+    const dropBeacon = makeBeacon(0x26c485);
+    dropBeacon.position.set(dropPos.x, 0, dropPos.z); dropBeacon.visible = false; scene.add(dropBeacon);
+
+    // Electric City Car (enter/exit with E)
+    const car = new THREE.Group();
+    const carBody = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.65, 4.2), new THREE.MeshPhysicalMaterial({ color: 0xf0f4f5, roughness: 0.2, clearcoat: 0.9 }));
+    carBody.position.y = 0.6; carBody.castShadow = true; car.add(carBody);
+    const carTop = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.58, 2.1), mGlass);
+    carTop.position.set(0, 1.18, -0.15); car.add(carTop);
+    const carState = { x: 3.2, z: 22, heading: Math.PI, speed: 0 };
+    car.position.set(carState.x, 0, carState.z);
+    scene.add(car);
+
+    // Ambient Al-Muhtasib Patrol EV with flashing lightbar
+    const patrol = new THREE.Group();
+    const pBody = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.65, 4.1), new THREE.MeshStandardMaterial({ color: 0x162b38, roughness: 0.35 }));
+    pBody.position.y = 0.6; patrol.add(pBody);
+    const pBarL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.2), new THREE.MeshStandardMaterial({ color: 0x1d8cf8, emissive: 0x1d8cf8, emissiveIntensity: 2 }));
+    pBarL.position.set(-0.3, 1.1, 0); patrol.add(pBarL);
+    const pBarR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.2), new THREE.MeshStandardMaterial({ color: 0xe63946, emissive: 0xe63946, emissiveIntensity: 2 }));
+    pBarR.position.set(0.3, 1.1, 0); patrol.add(pBarR);
+    scene.add(patrol);
+
+    // Simple Articulated Dual Protagonist (Tariq / Layla)
+    const makeAvatar = (isTariq) => {
+      const g = new THREE.Group();
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.68, 0.3), new THREE.MeshStandardMaterial({ color: isTariq ? 0x4c5844 : 0x1f3f4a }));
+      torso.position.y = 1.18; torso.castShadow = true; g.add(torso);
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.84, 0.26), new THREE.MeshStandardMaterial({ color: isTariq ? 0x2d362c : 0x1f3f4a }));
+      legs.position.y = 0.42; legs.castShadow = true; g.add(legs);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), new THREE.MeshStandardMaterial({ color: isTariq ? 0xd49c74 : 0xe8dfd0 }));
+      head.position.y = 1.7; head.castShadow = true; g.add(head);
+      return g;
+    };
+    let avatar = makeAvatar(true);
+    scene.add(avatar);
+
+    // NPC Pedestrians
+    const npcs = [];
+    for (let i = 0; i < 4; i++) {
+      const n = makeAvatar(i % 2 === 0);
+      n.position.set(i % 2 === 0 ? -8.2 : 8.2, 0, -25 + i * 16);
+      scene.add(n);
+      npcs.push({ mesh: n, z: n.position.z, dir: i % 2 === 0 ? 1 : -1 });
+    }
+
+    // Game State
+    let hour = 17.13;
+    let isTariq = true;
+    let driving = false;
+    let dinar = 160;
+    let amanah = 92;
+    let missionPhase = 'idle'; // idle | carrying | delivered | expired
+    let missionTimer = 65;
+    let radioIdx = 0;
+    const radios = ['Off', 'Berita Pasar', 'Podcast Hikmah', 'Perkusi Akustik'];
+    const pState = { x: -3.2, z: 24, heading: -0.35 };
+    let camYaw = 0.15, camPitch = 0.28, dragging = false, lx = 0, ly = 0;
+    const keys = new Set();
+
+    const updateHud = (prayer, isAdzan) => {
+      const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
+      document.getElementById('hud-clock').textContent = `${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
+      document.getElementById('hud-prayer').textContent = prayer;
+      document.getElementById('hud-dinar').textContent = `${dinar} D`;
+      document.getElementById('hud-amanah').textContent = `${Math.round(amanah)}%`;
+      const bar = document.getElementById('amanah-bar');
+      bar.style.width = `${Math.max(0, Math.min(100, amanah))}%`;
+      bar.style.background = amanah > 65 ? '#26b888' : '#e0893d';
+      document.getElementById('adzan-toast').classList.toggle('show', isAdzan);
+      const mmP = document.getElementById('mm-player');
+      mmP.setAttribute('transform', `translate(${pState.x.toFixed(1)}, ${pState.z.toFixed(1)}) rotate(${(-pState.heading * 180 / Math.PI).toFixed(1)})`);
+      document.getElementById('mm-pickup').setAttribute('visibility', missionPhase === 'carrying' ? 'hidden' : 'visible');
+      document.getElementById('mm-drop').setAttribute('visibility', missionPhase === 'carrying' ? 'visible' : 'hidden');
+    };
+
+    const swapChar = () => {
+      isTariq = !isTariq;
+      scene.remove(avatar);
+      avatar = makeAvatar(isTariq);
+      avatar.visible = !driving;
+      scene.add(avatar);
+      document.getElementById('btn-swap').textContent = isTariq ? '[C] Ke Layla' : '[C] Ke Tariq';
+      document.getElementById('hud-char').textContent = isTariq
+        ? 'Tariq Al-Mansur · Distrik Pasar & Pelabuhan'
+        : 'Layla Azzahra · Analis Ekonomi & Baitul Mal';
+    };
+    document.getElementById('btn-swap').onclick = swapChar;
+    document.getElementById('btn-radio').onclick = () => {
+      radioIdx = (radioIdx + 1) % radios.length;
+      document.getElementById('btn-radio').textContent = `Radio: ${radios[radioIdx]}`;
+    };
+    document.getElementById('btn-time').onclick = () => { hour = (hour + 3) % 24; };
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+      if (!keys.has(e.code)) {
+        if (e.code === 'KeyE') {
+          if (driving) {
+            driving = false; avatar.visible = true;
+            pState.x = carState.x + 2.1; pState.z = carState.z;
+          } else if (Math.hypot(pState.x - carState.x, pState.z - carState.z) < 4.5) {
+            driving = true; avatar.visible = false;
+          }
+        } else if (e.code === 'KeyC') {
+          swapChar();
+        }
+      }
+      keys.add(e.code);
+    });
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+    window.addEventListener('pointerdown', (e) => { if (e.target === renderer.domElement) { dragging = true; lx = e.clientX; ly = e.clientY; } });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      camYaw -= (e.clientX - lx) * 0.005; camPitch = Math.max(0.08, Math.min(0.85, camPitch + (e.clientY - ly) * 0.004));
+      lx = e.clientX; ly = e.clientY;
+    });
+    window.addEventListener('pointerup', () => dragging = false);
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const isBlocked = (nx, nz, r) => {
+      if (nx > 12.2 || nx < -58 || nz < -66 || nz > 66) return true;
+      return colliders.some(c => Math.abs(nx - c.x) < c.hw + r && Math.abs(nz - c.z) < c.hd + r);
+    };
+
+    let last = performance.now(), t = 0;
+    const animate = () => {
+      requestAnimationFrame(animate);
+      const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000);
+      last = now; t += dt;
+      hour = (hour + dt * 0.14) % 24;
+
+      const prayer = hour < 11.7 ? 'Subuh' : hour < 15 ? 'Dzuhur' : hour < 17.5 ? 'Ashar' : hour < 19.3 ? 'Maghrib' : 'Isya';
+      const isAdzan = [4.75, 12.0, 15.1, 17.7, 19.3].some(ah => hour >= ah && hour < ah + 0.35);
+      const isNight = hour >= 18.2 || hour < 5.3;
+      const isGolden = hour >= 16.0 && hour < 18.2;
+
+      if (isNight) {
+        scene.background.setHex(0x101f30); scene.fog.color.setHex(0x1e3346);
+        sun.intensity = 0.8; sun.color.setHex(0x8ab6e0); hemi.intensity = 0.45; mLampGlow.emissiveIntensity = 2.6;
+      } else if (isGolden) {
+        scene.background.setHex(0x6e95b5); scene.fog.color.setHex(0xedc693);
+        sun.intensity = 2.3; sun.color.setHex(0xffcb85); hemi.intensity = 0.82; mLampGlow.emissiveIntensity = 1.4;
+      } else {
+        scene.background.setHex(0x5fa2d6); scene.fog.color.setHex(0xdce8f0);
+        sun.intensity = 2.2; sun.color.setHex(0xfff4d9); hemi.intensity = 0.78; mLampGlow.emissiveIntensity = 0.15;
+      }
+
+      // Waves, tram, boats, patrol lightbar
+      for (let i = 0; i < wPos.count; i++) {
+        wPos.setY(i, wBase[i] + Math.sin(wPos.getX(i) * 0.16 + t * 1.6) * 0.1 + Math.cos(wPos.getZ(i) * 0.14 + t * 1.2) * 0.08);
+      }
+      wPos.needsUpdate = true;
+      tram.position.z = Math.sin(t * 0.18) * 65;
+      boats.forEach((b, i) => { b.position.y = -0.15 + Math.sin(t * 1.3 + i) * 0.12; });
+      const pace = isAdzan ? 0.35 : 1;
+      patrol.position.set(-3.2, 0, Math.sin(t * 0.22 * pace) * 52);
+      patrol.rotation.y = Math.cos(t * 0.22 * pace) > 0 ? 0 : Math.PI;
+      const pulse = Math.sin(t * 10) > 0;
+      pBarL.material.emissiveIntensity = pulse ? 2.4 : 0.2;
+      pBarR.material.emissiveIntensity = pulse ? 0.2 : 2.4;
+
+      // NPC stroll
+      npcs.forEach(n => {
+        n.z += n.dir * 1.5 * pace * dt;
+        if (n.z > 40) n.dir = -1; if (n.z < -40) n.dir = 1;
+        n.mesh.position.z = n.z;
+      });
+
+      // Movement
+      let fwd = 0, turn = 0;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) fwd += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) turn += 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) turn -= 1;
+
+      if (driving) {
+        carState.speed = Math.max(-10, Math.min(24, carState.speed + fwd * 14 * dt - carState.speed * 0.9 * dt));
+        if (Math.abs(carState.speed) > 0.3) carState.heading += turn * 2.1 * dt * Math.sign(carState.speed);
+        const nx = carState.x - Math.sin(carState.heading) * carState.speed * dt;
+        const nz = carState.z - Math.cos(carState.heading) * carState.speed * dt;
+        if (!isBlocked(nx, nz, 1.4)) { carState.x = nx; carState.z = nz; } else { carState.speed *= -0.3; }
+        car.position.set(carState.x, 0, carState.z);
+        car.rotation.y = carState.heading;
+        pState.x = carState.x; pState.z = carState.z; pState.heading = carState.heading;
+        document.getElementById('hud-speed').textContent = Math.round(Math.abs(carState.speed) * 3.6);
+        document.getElementById('mode-label').textContent = 'MENGEMUDI EV';
+      } else {
+        pState.heading += turn * 2.6 * dt;
+        const spd = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 10 : 5.5;
+        const nx = pState.x - Math.sin(pState.heading) * fwd * spd * dt;
+        const nz = pState.z - Math.cos(pState.heading) * fwd * spd * dt;
+        if (!isBlocked(nx, nz, 0.7)) { pState.x = nx; pState.z = nz; }
+        avatar.position.set(pState.x, 0, pState.z);
+        avatar.rotation.y = pState.heading;
+        document.getElementById('hud-speed').textContent = Math.abs(fwd) > 0 ? Math.round(spd * 3.6) : 0;
+        document.getElementById('mode-label').textContent = 'JALAN KAKI';
+      }
+
+      // Supply mission state
+      if (missionPhase !== 'carrying' && Math.hypot(pState.x - pickupPos.x, pState.z - pickupPos.z) < 4.5) {
+        missionPhase = 'carrying'; missionTimer = 65;
+        document.getElementById('mission-title').textContent = 'Antar Suplai → Dapur Umum Baitul Mal';
+      }
+      if (missionPhase === 'carrying') {
+        missionTimer = Math.max(0, missionTimer - dt);
+        document.getElementById('mission-desc').innerHTML = `Tuju kubah pirus di barat-utara · Sisa waktu: <b>${Math.ceil(missionTimer)} dtk</b>`;
+        if (Math.hypot(pState.x - dropPos.x, pState.z - dropPos.z) < 5.5) {
+          missionPhase = 'delivered'; dinar += 90; amanah = Math.min(100, amanah + 8);
+          document.getElementById('mission-title').textContent = 'Amanah Suplai Tuntas (+90 Dinar)!';
+          document.getElementById('mission-desc').textContent = 'Ambil kembali paket baru di Gudang Pelabuhan jika ingin mengantar lagi.';
+        } else if (missionTimer <= 0) {
+          missionPhase = 'expired'; amanah = Math.max(0, amanah - 2);
+          document.getElementById('mission-title').textContent = 'Waktu Pengiriman Habis';
+          document.getElementById('mission-desc').textContent = 'Kembali ke suar emas Gudang Pelabuhan untuk mengulang pengiriman.';
+        }
+      }
+      pickupBeacon.visible = missionPhase !== 'carrying';
+      dropBeacon.visible = missionPhase === 'carrying';
+      pickupBeacon.rotation.y = t * 1.2; dropBeacon.rotation.y = t * 1.4;
+
+      // Third-person follow camera
+      const dist = driving ? 10.5 : 7.0;
+      const yaw = pState.heading + camYaw;
+      camera.position.lerp(new THREE.Vector3(
+        pState.x + Math.sin(yaw) * dist,
+        2.6 + Math.sin(camPitch) * dist * 0.65,
+        pState.z + Math.cos(yaw) * dist
+      ), 0.14);
+      camera.lookAt(pState.x, 1.4, pState.z);
+
+      updateHud(prayer, isAdzan);
+      renderer.render(scene, camera);
+    };
+    animate();
+  </script>
+</body>
+</html>

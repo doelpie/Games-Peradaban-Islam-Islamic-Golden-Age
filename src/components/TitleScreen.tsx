@@ -16,15 +16,15 @@ const GENDER_OPTIONS: Array<{
 }> = [
   {
     id: 'pria',
-    label: 'Pria (Ikhwan)',
-    defaultName: 'Tariq Al-Fatih',
-    attireNote: 'Busana Gamis/Koko sopan & Peci sesuai adab syar’i',
+    label: 'Tariq (Logistik)',
+    defaultName: 'Tariq Al-Mansur',
+    attireNote: 'Eks-logistik pelabuhan · Ahli mengemudi, stealth & investigasi lapangan',
   },
   {
     id: 'wanita',
-    label: 'Wanita (Akhwat)',
-    defaultName: 'Maryam Az-Zahra',
-    attireNote: 'Busana Jilbab/Abaya & Khimar syar’i menutup aurat',
+    label: 'Layla (Analis)',
+    defaultName: 'Layla Azzahra',
+    attireNote: 'Analis ekonomi warga · Ahli audit data, muamalah & diplomasi syar’i',
   },
 ];
 
@@ -39,7 +39,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const handleGenderChange = (gender: CharacterGender) => {
     const opt = GENDER_OPTIONS.find((g) => g.id === gender)!;
     const isDefaultName =
-      draftConfig.name === 'Tariq Al-Fatih' || draftConfig.name === 'Maryam Az-Zahra';
+      draftConfig.name === 'Tariq Al-Fatih' ||
+      draftConfig.name === 'Maryam Az-Zahra' ||
+      draftConfig.name === 'Tariq Al-Mansur' ||
+      draftConfig.name === 'Layla Azzahra';
     onChangeConfig({
       ...draftConfig,
       gender,
@@ -48,15 +51,23 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-20 flex flex-col justify-between p-5 md:p-8 pointer-events-none"
-      style={{
-        background:
-          'linear-gradient(90deg, rgba(9, 20, 17, 0.92) 0%, rgba(9, 20, 17, 0.72) 44%, rgba(9, 20, 17, 0.08) 100%)',
-      }}
-    >
+    <div className="fixed inset-0 z-20 flex flex-col justify-between p-5 md:p-8 overflow-hidden bg-[#0a1613]">
+      {/* Attached Golden-Hour Coastal Neo-Andalusian Reference Backdrop */}
+      <img
+        src="/assets/aistudio/Gemini_Generated_Image_56f08137d6a5d775_c44327c5.jpeg"
+        alt="Panorama Madinat Al-Noor: Amanah saat senja emas"
+        className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
+      />
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(90deg, rgba(9, 20, 17, 0.94) 0%, rgba(9, 20, 17, 0.72) 44%, rgba(9, 20, 17, 0.14) 100%)',
+        }}
+      />
+
       {/* Left-Third Asymmetric Title Lockup & Character Setup Plaque */}
-      <main className="pointer-events-auto w-full max-w-[540px] max-h-[calc(100vh-76px)] overflow-y-auto rounded-xl border border-[#c8a253]/35 bg-[#0e1e1a]/95 p-5 md:p-6 shadow-2xl">
+      <main className="relative z-10 pointer-events-auto w-full max-w-[540px] max-h-[calc(100vh-76px)] overflow-y-auto rounded-xl border border-[#c8a253]/35 bg-[#0e1e1a]/92 p-5 md:p-6 shadow-2xl">
         {/* Custom Inline SVG Emblem & Display Lockup */}
         <div className="flex items-center gap-3.5 pb-4 border-b border-[#c8a253]/20">
           <svg
@@ -93,10 +104,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               className="font-display text-2xl md:text-[26px] font-bold tracking-wide text-[#f6efe0]"
               style={{ textWrap: 'balance' }}
             >
-              Madinatul Nur: Al-Hayah
+              Madinat Al-Noor: Amanah
             </h1>
             <p className="text-xs text-[#c7bfa8]">
-              Simulasi 3D Open World Peradaban, Dakwah &amp; Muamalah Islam
+              Open World 3D Peradaban Islam Modern · Ekonomi Bebas Riba &amp; Hisbah
             </p>
           </div>
         </div>
@@ -234,8 +245,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </p>
           </div>
 
-          {/* Start CTA */}
-          <div className="pt-1">
+          {/* Start CTA & Standalone HTML Prototype Link */}
+          <div className="pt-1 flex flex-col gap-2">
             <button
               type="button"
               data-start="true"
@@ -245,15 +256,21 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               }}
               className="w-full py-3 px-5 rounded-lg bg-[#c89b3c] hover:bg-[#d8ab4c] text-[#0c1815] font-bold text-sm tracking-wide transition-colors cursor-pointer"
             >
-              Mulai Kehidupan di Madinatul Nur
+              Mulai Jelajahi Madinat Al-Noor
             </button>
+            <a
+              href="/madinat-al-noor-standalone.html"
+              className="w-full py-2 px-4 rounded-lg border border-[#c8a253]/35 bg-[#122620]/90 hover:bg-[#19352d] text-[#d9c391] font-semibold text-xs text-center transition-colors"
+            >
+              Buka Prototipe HTML Standalone (Single-File Three.js)
+            </a>
           </div>
         </div>
       </main>
 
       {/* Flat borderless inline control hint in bottom safe margin */}
-      <div className="pointer-events-none text-xs text-[#e6decb] hud-stroke">
-        WASD Jalan &amp; Kemudi · Shift Lari · Spasi Lompat · F Kendaraan · E Interaksi · B Bangun Fasilitas · Esc Jeda
+      <div className="relative z-10 pointer-events-none text-xs text-[#f2ebdb] hud-stroke">
+        WASD Jalan &amp; Kemudi · Shift Lari · Spasi Lompat · C Ganti Tariq/Layla · F Kendaraan · E Interaksi · B Bangun · Esc Jeda
       </div>
     </div>
   );

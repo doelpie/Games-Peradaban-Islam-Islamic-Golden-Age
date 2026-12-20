@@ -5,7 +5,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActiveModalKind, ActivityModal } from './components/ActivityModal';
-import { GameHud } from './components/GameHud';
+import { GameHud, RADIO_CHANNELS, RadioChannelId } from './components/GameHud';
 import { TitleScreen } from './components/TitleScreen';
 import { ProximityContext, WorldViewport } from './components/WorldViewport';
 import { soundEngine } from './game/audio';
@@ -31,7 +31,7 @@ import {
 } from './game/types';
 
 const DEFAULT_CONFIG: CharacterConfig = {
-  name: 'Tariq Al-Fatih',
+  name: 'Tariq Al-Mansur',
   gender: 'pria',
   moralBackground: 'thalibul_ilmi',
   storyEra: 'pra_daulah',
@@ -52,6 +52,8 @@ export default function App() {
   );
   const [activeModal, setActiveModal] = useState<ActiveModalKind>(null);
   const [muted, setMuted] = useState<boolean>(false);
+  const [radioChannel, setRadioChannel] = useState<RadioChannelId>('off');
+  const [supplyResetToken, setSupplyResetToken] = useState<number>(0);
   const [proximity, setProximity] = useState<ProximityContext>({
     nearbyLandmark: null,
     nearbyPlot: null,
@@ -59,9 +61,16 @@ export default function App() {
     activeVehicleId: null,
     activeVehicleLabel: null,
     speedKmh: 0,
-    playerX: 0,
-    playerZ: 18,
-    playerHeading: 0,
+    playerX: -2.2,
+    playerZ: 20,
+    playerHeading: -0.34,
+    formattedClock: '17:08',
+    livePrayerTime: 'Ashar',
+    isAdzanActive: false,
+    isNight: false,
+    supplyPhase: 'idle',
+    supplyTimeRemainingSec: 75,
+    supplyCompletedCount: 0,
   });
 
   // Mirror game state machine onto document.body.dataset.state
@@ -83,7 +92,55 @@ export default function App() {
     soundEngine.playBerkahChime();
   }, [draftConfig]);
 
-  // Keyboard shortcuts for Title start (Enter/Space) and Gameplay modals (Esc/P, B, J, M)
+  const handleSwapCharacter = useCallback(() => {
+    setSession((prev) => {
+      const nextGender = prev.character.gender === 'pria' ? 'wanita' : 'pria';
+      const nextName = nextGender === 'pria' ? 'Tariq Al-Mansur' : 'Layla Azzahra';
+      return {
+        ...prev,
+        character: {
+          ...prev.character,
+          gender: nextGender,
+          name: nextName,
+        },
+        lastFeedback: {
+          title: `Berpindah ke ${nextName}`,
+          detail:
+            nextGender === 'pria'
+              ? 'Spesialisasi: Kemudi logistik, navigasi pelabuhan & investigasi lapangan.'
+              : 'Spesialisasi: Audit data ekonomi halal, diplomasi warga & koordinasi Baitul Mal.',
+          tone: 'info',
+        },
+      };
+    });
+    soundEngine.playRadioSwitch();
+  }, []);
+
+  const handleCycleRadio = useCallback(() => {
+    setRadioChannel((prev) => {
+      const idx = RADIO_CHANNELS.findIndex((c) => c.id === prev);
+      const next = RADIO_CHANNELS[(idx + 1) % RADIO_CHANNELS.length];
+      setSession((s) => ({
+        ...s,
+        lastFeedback: {
+          title: `Radio: ${next.label}`,
+          detail:
+            next.id === 'off'
+              ? 'Saluran audio kendaraan dimatikan.'
+              : next.id === 'berita_pasar'
+                ? 'Menyampaikan update harga kebutuhan pokok & suplai pelabuhan bebas monopoli.'
+                : next.id === 'podcast_hikmah'
+                  ? 'Kajian singkat etika muamalah, amanah jabatan & sejarah peradaban.'
+                  : 'Iringan perkusi & instrumen akustik tenang tanpa lirik melalaikan.',
+          tone: 'info',
+        },
+      }));
+      return next.id;
+    });
+    soundEngine.playRadioSwitch();
+  }, []);
+
+  // Keyboard shortcuts for Title start (Enter/Space) and Gameplay modals (Esc/P, B, C, J, M)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -122,6 +179,9 @@ export default function App() {
             ? null
             : { type: 'build', initialPlotId: proximity.nearbyPlot?.id },
         );
+      } else if (e.code === 'KeyC') {
+        e.preventDefault();
+        handleSwapCharacter();
       } else if (e.code === 'KeyJ') {
         e.preventDefault();
         setActiveModal((prev) => (prev?.type === 'codex' ? null : { type: 'codex' }));
@@ -133,7 +193,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screenState, activeModal, handleStartGame, proximity.nearbyPlot]);
+  }, [screenState, activeModal, handleStartGame, handleSwapCharacter, proximity.nearbyPlot]);
 
   const checkVictoryTransition = useCallback(
     (prev: GameSessionState, next: GameSessionState) => {
@@ -171,6 +231,58 @@ export default function App() {
     screenState === 'title' ? draftConfig.gender : session.character.gender;
   const activePrayerTime = PRAYER_SEQUENCE[session.prayerIndex];
 
+  const handleSupplyEvent = useCallback((event: 'picked_up' | 'delivered' | 'expired') => {
+    if (event === 'picked_up') {
+      soundEngine.playBerkahChime();
+      setSession((prev) => ({
+        ...prev,
+        lastFeedback: {
+          title: 'Suplai Pangan Dimuat!',
+          detail: 'Antarkan segera ke Dapur Umum Baitul Mal (penanda hijau di barat-utara) sebelum waktu habis.',
+          tone: 'info',
+        },
+      }));
+    } else if (event === 'delivered') {
+      soundEngine.playBuildConstruct();
+      setSession((prev) => ({
+        ...prev,
+        dinar: prev.dinar + 90,
+        amanah: Math.min(100, prev.amanah + 8),
+        ummahProsperity: Math.min(100, prev.ummahProsperity + 4),
+        lastFeedback: {
+          title: 'Amanah Suplai Tuntas (+90 Dinar)',
+          detail: 'Pangan tiba di Dapur Umum Baitul Mal tepat waktu. Skor Amanah bertambah +8%!',
+          tone: 'berkah',
+        },
+      }));
+    } else {
+      soundEngine.playHisbahWarning();
+      setSession((prev) => ({
+        ...prev,
+        amanah: Math.max(0, prev.amanah - 2),
+        lastFeedback: {
+          title: 'Waktu Pengiriman Habis',
+          detail: 'Silakan tekan Ulangi untuk mengambil paket suplai baru di gudang pelabuhan.',
+          tone: 'teguran',
+        },
+      }));
+    }
+  }, []);
+
+  const handleHisbahTrafficWarning = useCallback(() => {
+    soundEngine.playHisbahWarning();
+    setSession((prev) => ({
+      ...prev,
+      amanah: Math.max(0, prev.amanah - 3),
+      hisbahWarnings: prev.hisbahWarnings + 1,
+      lastFeedback: {
+        title: 'Teguran Al-Muhtasib (Hisbah)',
+        detail: 'Berkendaralah secara tertib dan jaga keselamatan pejalan kaki di trotoar.',
+        tone: 'teguran',
+      },
+    }));
+  }, []);
+
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#0d1715]">
       {/* Isolated Persistent 3D Open-World Viewport */}
@@ -181,9 +293,12 @@ export default function App() {
         plots={session.plots}
         missionTargetPos={missionTargetPos}
         interactionModalOpen={activeModal !== null}
+        supplyResetToken={supplyResetToken}
         onProximityUpdate={setProximity}
         onInteractLandmark={handleInteractLandmark}
         onInteractPlot={handleInteractPlot}
+        onSupplyEvent={handleSupplyEvent}
+        onHisbahTrafficWarning={handleHisbahTrafficWarning}
       />
 
       {/* Title & Character/Era Setup Overlay */}
@@ -201,7 +316,11 @@ export default function App() {
           session={session}
           proximity={proximity}
           muted={muted}
+          radioChannel={radioChannel}
           onToggleMute={() => setMuted(soundEngine.toggleMute())}
+          onCycleRadio={handleCycleRadio}
+          onSwapCharacter={handleSwapCharacter}
+          onResetSupplyMission={() => setSupplyResetToken((t) => t + 1)}
           onOpenPause={() => {
             setScreenState('paused');
             setActiveModal({ type: 'pause' });

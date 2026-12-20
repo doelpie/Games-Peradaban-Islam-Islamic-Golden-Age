@@ -141,21 +141,20 @@ export function createArticulatedCharacter(
 
   const hipCore = new THREE.Mesh(
     new THREE.SphereGeometry(0.17, 14, 10),
-    garmentMat,
+    gender === 'pria' ? trouserMat : garmentMat,
   );
   hipCore.scale.set(1.18, 0.85, 0.86);
   pelvis.add(hipCore);
 
-  // Flowing lower robe / thobe skirt or abaya drape attached to pelvis (ordered bottom-to-top for outward normals!)
+  // Flowing lower robe (Layla abaya) OR shorter tailored olive field jacket hem (Tariq, matching reference!)
   let robeHem: THREE.Mesh;
   if (gender === 'pria') {
-    const thobeHemPts = [
-      new THREE.Vector2(0.245, -0.52),
-      new THREE.Vector2(0.228, -0.34),
-      new THREE.Vector2(0.205, -0.15),
-      new THREE.Vector2(0.185, 0.04),
+    const jacketHemPts = [
+      new THREE.Vector2(0.225, -0.14),
+      new THREE.Vector2(0.215, -0.04),
+      new THREE.Vector2(0.195, 0.04),
     ];
-    const hemGeo = new THREE.LatheGeometry(thobeHemPts, 20);
+    const hemGeo = new THREE.LatheGeometry(jacketHemPts, 18);
     robeHem = new THREE.Mesh(hemGeo, garmentMat);
     robeHem.castShadow = true;
     robeHem.receiveShadow = true;
@@ -181,7 +180,7 @@ export function createArticulatedCharacter(
     pelvis.add(hip);
 
     const thigh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.078, 0.064, 0.42, 12),
+      new THREE.CylinderGeometry(0.082, 0.068, 0.42, 12),
       trouserMat,
     );
     thigh.position.y = -0.21;
@@ -192,11 +191,11 @@ export function createArticulatedCharacter(
     knee.position.set(0, -0.42, 0);
     hip.add(knee);
 
-    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), trouserMat);
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.064, 10, 8), trouserMat);
     knee.add(kneeCap);
 
     const shin = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.046, 0.4, 12),
+      new THREE.CylinderGeometry(0.064, 0.05, 0.4, 12),
       trouserMat,
     );
     shin.position.y = -0.2;
@@ -207,7 +206,7 @@ export function createArticulatedCharacter(
     ankle.position.set(0, -0.4, 0);
     knee.add(ankle);
 
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.075, 0.24), leatherMat);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.25), leatherMat);
     shoe.position.set(0, -0.04, -0.045);
     shoe.castShadow = true;
     ankle.add(shoe);
@@ -227,46 +226,55 @@ export function createArticulatedCharacter(
   spine.add(chest);
 
   if (gender === 'pria') {
-    // Tapered athletic torso + tailored Islamic thobe / vest (bisht-inspired trim)
+    // Modern Olive-Green Utility Field Jacket (Tariq — matching attached coastal metropolis reference!)
     const torsoPts = [
-      new THREE.Vector2(0.175, 0.0),
-      new THREE.Vector2(0.195, 0.18),
-      new THREE.Vector2(0.225, 0.36),
-      new THREE.Vector2(0.21, 0.48),
-      new THREE.Vector2(0.11, 0.54),
+      new THREE.Vector2(0.185, 0.0),
+      new THREE.Vector2(0.205, 0.18),
+      new THREE.Vector2(0.238, 0.36),
+      new THREE.Vector2(0.22, 0.48),
+      new THREE.Vector2(0.115, 0.54),
     ];
     const torsoGeo = new THREE.LatheGeometry(torsoPts, 18);
     const torsoMesh = new THREE.Mesh(torsoGeo, garmentMat);
-    torsoMesh.scale.set(1.08, 1.0, 0.78);
+    torsoMesh.scale.set(1.1, 1.0, 0.8);
     torsoMesh.castShadow = true;
     torsoMesh.receiveShadow = true;
     chest.add(torsoMesh);
 
-    // Tailored Islamic waistcoat / vest (solid back + open front lapels facing -Z)
-    const vestBack = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.232, 0.205, 0.44, 16, 1, false, Math.PI * 1.15, Math.PI * 1.7),
-      accentMat,
-    );
-    vestBack.position.y = 0.25;
-    vestBack.scale.set(1.07, 1.0, 0.8);
-    vestBack.castShadow = true;
-    chest.add(vestBack);
-
+    // Subtle olive collar & utility shoulder yoke
     const collar = new THREE.Mesh(
-      new THREE.TorusGeometry(0.095, 0.022, 8, 18),
-      goldTrimMat,
+      new THREE.TorusGeometry(0.098, 0.025, 8, 18),
+      accentMat,
     );
     collar.rotation.x = Math.PI * 0.5;
     collar.position.y = 0.52;
     chest.add(collar);
 
-    // Woven leather belt sash at waist
-    const belt = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.196, 0.196, 0.06, 16),
+    // Crossbody leather/canvas messenger bag & diagonal strap (iconic silhouette from reference image!)
+    const bagStrap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.055, 0.56, 0.34),
       leatherMat,
     );
-    belt.scale.set(1.08, 1, 0.82);
-    belt.position.y = 0.03;
+    bagStrap.position.set(0.01, 0.25, 0.04);
+    bagStrap.rotation.z = -0.62;
+    chest.add(bagStrap);
+
+    const messengerBag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.25, 0.31),
+      leatherMat,
+    );
+    messengerBag.position.set(-0.22, 0.04, 0.13);
+    messengerBag.rotation.y = 0.28;
+    messengerBag.castShadow = true;
+    chest.add(messengerBag);
+
+    // Woven leather belt at waist
+    const belt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.198, 0.198, 0.055, 16),
+      leatherMat,
+    );
+    belt.scale.set(1.09, 1, 0.82);
+    belt.position.y = 0.02;
     chest.add(belt);
   } else {
     // Sculpted modest torso + gracefully draped bell Khimar over shoulders & chest (bottom-to-top winding!)
@@ -387,14 +395,22 @@ export function createArticulatedCharacter(
   }
 
   if (gender === 'pria') {
-    // Neat short hair + trimmed sunnah beard + embroidered Peci / Kopiah
-    const hairBack = new THREE.Mesh(
-      new THREE.SphereGeometry(0.128, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    // Neat sculpted dark short hair + subtle trimmed beard (Tariq — matching attached reference image)
+    const hairCrown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.132, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
       darkHairMat,
     );
-    hairBack.position.set(0, 0.195, 0.005);
-    hairBack.rotation.x = 0.25;
-    headGroup.add(hairBack);
+    hairCrown.position.set(0, 0.198, 0.008);
+    hairCrown.rotation.x = 0.22;
+    hairCrown.castShadow = true;
+    headGroup.add(hairCrown);
+
+    const hairBackLower = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.108, 0.096, 0.09, 14),
+      darkHairMat,
+    );
+    hairBackLower.position.set(0, 0.155, 0.028);
+    headGroup.add(hairBackLower);
 
     const beard = new THREE.Mesh(
       new THREE.SphereGeometry(0.105, 12, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55),
@@ -403,21 +419,6 @@ export function createArticulatedCharacter(
     beard.scale.set(0.92, 0.85, 0.92);
     beard.position.set(0, 0.145, -0.028);
     headGroup.add(beard);
-
-    const peci = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.118, 0.124, 0.095, 16),
-      accentMat,
-    );
-    peci.position.set(0, 0.29, -0.005);
-    peci.castShadow = true;
-    headGroup.add(peci);
-
-    const peciBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.125, 0.125, 0.018, 16),
-      goldTrimMat,
-    );
-    peciBand.position.set(0, 0.25, -0.005);
-    headGroup.add(peciBand);
   } else {
     // Smoothly sculpted Hijab / Khimar head wrap framing the face cleanly
     const hijabHood = new THREE.Mesh(

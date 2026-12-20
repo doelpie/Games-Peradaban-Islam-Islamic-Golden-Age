@@ -388,29 +388,33 @@ export class Canvas3DFallbackRenderer {
     const by = y + strideBob;
 
     if (gender === 'pria') {
-      // Articulated legs + shoes with swing offset
+      // Tariq: dark cargo trousers, olive-green utility field jacket, crossbody bag strap
       const lFoot = localToWorld(-0.12, -swing * 0.22);
       const rFoot = localToWorld(0.12, swing * 0.22);
-      this.drawRotatedBox(lFoot.wx, y, lFoot.wz, 0.14, 0.56, 0.16, heading, 0x2a3532);
-      this.drawRotatedBox(rFoot.wx, y, rFoot.wz, 0.14, 0.56, 0.16, heading, 0x2a3532);
+      this.drawRotatedBox(lFoot.wx, y, lFoot.wz, 0.14, 0.58, 0.16, heading, 0x262b26);
+      this.drawRotatedBox(rFoot.wx, y, rFoot.wz, 0.14, 0.58, 0.16, heading, 0x262b26);
 
-      // Lower thobe & tailored upper vest
-      this.drawRotatedBox(x, by + 0.38, z, 0.46, 0.58, 0.32, heading, primaryHex);
-      this.drawRotatedBox(x, by + 0.94, z, 0.5, 0.48, 0.32, heading, accentHex);
+      // Lower cargo & olive field jacket torso
+      this.drawRotatedBox(x, by + 0.55, z, 0.48, 0.44, 0.3, heading, 0x2d362c);
+      this.drawRotatedBox(x, by + 0.94, z, 0.52, 0.48, 0.33, heading, primaryHex);
+
+      // Crossbody leather messenger bag at side
+      const bagPos = localToWorld(0.28, -0.02);
+      this.drawRotatedBox(bagPos.wx, by + 0.88, bagPos.wz, 0.14, 0.26, 0.3, heading, 0x4b3b2c);
 
       // Swinging articulated arms
-      const lArm = localToWorld(-0.3, swing * 0.18);
-      const rArm = localToWorld(0.3, -swing * 0.18);
-      this.drawRotatedBox(lArm.wx, by + 0.88, lArm.wz, 0.12, 0.52, 0.12, heading, primaryHex);
-      this.drawRotatedBox(rArm.wx, by + 0.88, rArm.wz, 0.12, 0.52, 0.12, heading, primaryHex);
+      const lArm = localToWorld(-0.31, swing * 0.18);
+      const rArm = localToWorld(0.31, -swing * 0.18);
+      this.drawRotatedBox(lArm.wx, by + 0.88, lArm.wz, 0.13, 0.5, 0.13, heading, primaryHex);
+      this.drawRotatedBox(rArm.wx, by + 0.88, rArm.wz, 0.13, 0.5, 0.13, heading, primaryHex);
 
-      // Head + embroidered Peci
-      this.drawDome(x, by + 1.44, z, 0.15, 0.22, 0xd6a17c, false);
-      this.drawRotatedBox(x, by + 1.62, z, 0.26, 0.11, 0.26, heading, accentHex);
+      // Head + neat sculpted dark hair
+      this.drawDome(x, by + 1.44, z, 0.15, 0.22, 0xd49c74, false);
+      this.drawRotatedBox(x, by + 1.59, z, 0.25, 0.1, 0.25, heading, 0x241c17);
     } else {
-      // Flowing Abaya + draped Khimar + swinging sleeves
+      // Layla: slate-teal tailored modest abaya + draped cream hijab
       this.drawRotatedBox(x, by + 0.06, z, 0.58, 1.05, 0.46, heading, primaryHex);
-      this.drawRotatedBox(x, by + 0.92, z, 0.62, 0.52, 0.48, heading, accentHex);
+      this.drawRotatedBox(x, by + 0.92, z, 0.62, 0.52, 0.48, heading, primaryHex);
       const lArm = localToWorld(-0.28, swing * 0.14);
       const rArm = localToWorld(0.28, -swing * 0.14);
       this.drawRotatedBox(lArm.wx, by + 0.84, lArm.wz, 0.12, 0.46, 0.12, heading, primaryHex);
@@ -616,8 +620,15 @@ export class Canvas3DFallbackRenderer {
       );
     };
 
+    // East Coastal Turquoise Harbor Water
+    for (let hz = -84; hz <= 84; hz += 28) {
+      drawGroundRect(66, hz, 102, 28.4, '#2a8f9a');
+    }
+    // East Campus Marble Quay Terrace
+    drawGroundRect(27, 8, 24, 92, '#e3d8c3');
+
     // Central Civic Courtyard
-    for (let gx = -18; gx <= 18; gx += 18) {
+    for (let gx = -18; gx <= 6; gx += 18) {
       for (let gz = -30; gz <= 6; gz += 18) {
         drawGroundRect(gx, gz, 18, 18, '#e3d8c3');
       }
@@ -627,17 +638,17 @@ export class Canvas3DFallbackRenderer {
       drawGroundRect(-6.9, seg, 2.5, 12.1, '#e6d9c2');
       drawGroundRect(6.9, seg, 2.5, 12.1, '#e6d9c2');
       drawGroundRect(0, seg, 10.6, 12.1, '#474c50');
-      drawGroundRect(seg, 4, 12.1, 10.2, '#474c50');
-      // Dashed lane centerlines
+      if (seg <= 30) {
+        drawGroundRect(seg, 4, 12.1, 10.2, '#474c50');
+      }
       if (Math.abs(seg - 4) > 7) {
         drawGroundRect(0, seg, 0.24, 4.2, 'rgba(240, 228, 192, 0.72)');
       }
-      if (Math.abs(seg) <= 48) {
+      if (seg <= 12 && seg >= -48) {
         drawGroundRect(seg, -52, 12.1, 8.5, '#43484c');
         drawGroundRect(seg, 52, 12.1, 8.5, '#43484c');
-        drawGroundRect(-52, seg, 8.5, 12.1, '#43484c');
-        drawGroundRect(52, seg, 8.5, 12.1, '#43484c');
       }
+      drawGroundRect(-52, seg, 8.5, 12.1, '#43484c');
     }
 
     // Crisp Crosswalk Zebra Stripes
@@ -651,6 +662,43 @@ export class Canvas3DFallbackRenderer {
     const items: DrawItem[] = [];
     const distSq = (x: number, z: number) =>
       (x - this.camPos.x) ** 2 + (z - this.camPos.z) ** 2;
+
+    // Monorail Viaduct & Moving Tram on coastal harbor edge (x = 18.8)
+    const tramZ = Math.sin(snap.timeSec * 0.14) * 60;
+    items.push({
+      depth: distSq(18.8, tramZ),
+      draw: () => {
+        this.drawRotatedBox(18.8, 7.6, tramZ, 3.0, 2.8, 18.0, 0, 0xf0f4f5);
+        this.drawRotatedBox(18.8, 8.2, tramZ, 3.1, 0.7, 16.0, 0, 0x164a5b);
+      },
+    });
+    for (let mz = -44; mz <= 44; mz += 22) {
+      items.push({
+        depth: distSq(18.8, mz),
+        draw: () => {
+          this.drawRotatedBox(18.8, 0, mz, 2.2, 7.6, 2.0, 0, 0xd9c7a6);
+        },
+      });
+    }
+
+    // Grand Waterfront Mosque silhouetted across the bay (x = 74, z = -28)
+    items.push({
+      depth: distSq(74, -28),
+      draw: () => {
+        this.drawRotatedBox(74, 0, -28, 36, 1.4, 32, 0, 0xe7dec9);
+        this.drawRotatedBox(74, 1.4, -28, 22, 9.2, 20, 0, 0xeee5d3);
+        this.drawDome(74, 10.6, -28, 6.8, 8.2, 0x1c7f8e, true);
+        for (const [mx, mz] of [
+          [-12, -11],
+          [12, -11],
+          [-12, 11],
+          [12, 11],
+        ]) {
+          this.drawRotatedBox(74 + mx, 1.4, -28 + mz, 2.2, 27, 2.2, 0, 0xf2e9d8);
+          this.drawDome(74 + mx, 28.4, -28 + mz, 1.15, 4.2, 0x1c7f8e, true);
+        }
+      },
+    });
 
     // Courtyard Marble Fountain at (12.2, -16.2)
     items.push({
@@ -790,8 +838,8 @@ export class Canvas3DFallbackRenderer {
             p.z,
             p.heading,
             p.gender,
-            p.gender === 'pria' ? 0xf2ece1 : 0x1b4d44,
-            p.gender === 'pria' ? 0x1b4d44 : 0xd8c7a8,
+            p.gender === 'pria' ? 0x4c5844 : 0x1f3f4a,
+            p.gender === 'pria' ? 0x2d362c : 0xe8dfd0,
             p.limbSwing,
             p.strideBob ?? 0,
           ),

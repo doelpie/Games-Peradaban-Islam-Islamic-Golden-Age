@@ -131,6 +131,44 @@ class ProceduralSoundEngine {
       osc.stop(now + 0.22);
     });
   }
+
+  public playAdzanCue() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    // Calm serene Maqam Hijaz inspired soft harmonic chime
+    const notes = [293.66, 311.13, 369.99, 440.0, 369.99, 293.66];
+    notes.forEach((freq, idx) => {
+      const now = ctx.currentTime + idx * 0.34;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.075, now + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.6);
+    });
+  }
+
+  public playRadioSwitch() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.06);
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  }
 }
 
 export const soundEngine = new ProceduralSoundEngine();

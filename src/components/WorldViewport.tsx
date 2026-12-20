@@ -37,6 +37,18 @@ import {
   VehicleRig,
 } from '../three/proceduralAssets';
 
+import {
+  evaluateCityTimeState,
+  INITIAL_SUPPLY_DELIVERY,
+  resetSupplyDelivery,
+  stepSupplyDelivery,
+  SupplyMissionPhase,
+} from '../game/cityCycle';
+import {
+  buildCoastalMetropolis,
+  CoastalMetropolisHandles,
+} from '../three/coastalMetropolis';
+
 export interface ProximityContext {
   nearbyLandmark: WorldLandmark | null;
   nearbyPlot: BuildPlot | null;
@@ -47,6 +59,13 @@ export interface ProximityContext {
   playerX: number;
   playerZ: number;
   playerHeading: number;
+  formattedClock: string;
+  livePrayerTime: PrayerTimeId;
+  isAdzanActive: boolean;
+  isNight: boolean;
+  supplyPhase: SupplyMissionPhase;
+  supplyTimeRemainingSec: number;
+  supplyCompletedCount: number;
 }
 
 interface WorldViewportProps {
@@ -56,9 +75,12 @@ interface WorldViewportProps {
   plots: BuildPlot[];
   missionTargetPos: { x: number; z: number } | null;
   interactionModalOpen: boolean;
+  supplyResetToken: number;
   onProximityUpdate: (ctx: ProximityContext) => void;
   onInteractLandmark: (landmark: WorldLandmark) => void;
   onInteractPlot: (plot: BuildPlot) => void;
+  onSupplyEvent: (event: 'picked_up' | 'delivered' | 'expired') => void;
+  onHisbahTrafficWarning: () => void;
 }
 
 const PRAYER_SKY_THEMES: Record<
@@ -180,9 +202,12 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   plots,
   missionTargetPos,
   interactionModalOpen,
+  supplyResetToken,
   onProximityUpdate,
   onInteractLandmark,
   onInteractPlot,
+  onSupplyEvent,
+  onHisbahTrafficWarning,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
 
@@ -196,6 +221,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     onProximityUpdate,
     onInteractLandmark,
     onInteractPlot,
+    onSupplyEvent,
+    onHisbahTrafficWarning,
   });
   propsRef.current = {
     screenState,
@@ -207,6 +234,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     onProximityUpdate,
     onInteractLandmark,
     onInteractPlot,
+    onSupplyEvent,
+    onHisbahTrafficWarning,
   };
 
   const sceneSyncRef = useRef<{
@@ -214,6 +243,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     syncPlots?: (p: BuildPlot[]) => void;
     syncPrayerLighting?: (pt: PrayerTimeId) => void;
     syncWaypoint?: (pos: { x: number; z: number } | null) => void;
+    resetSupply?: () => void;
   }>({});
 
   useEffect(() => {
@@ -231,6 +261,12 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   useEffect(() => {
     sceneSyncRef.current.syncWaypoint?.(missionTargetPos);
   }, [missionTargetPos]);
+
+  useEffect(() => {
+    if (supplyResetToken > 0) {
+      sceneSyncRef.current.resetSupply?.();
+    }
+  }, [supplyResetToken]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -258,13 +294,13 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       container.appendChild(fallbackRenderer.domElement);
     }
 
-    // Shared gameplay simulation state
+    // Shared gameplay simulation state — Golden-hour vista spawn looking northeast toward harbor mosque & monorail
     const playerState = {
-      x: 0,
+      x: -2.2,
       y: 0,
-      z: 18,
+      z: 20,
       vy: 0,
-      heading: 0,
+      heading: -0.34,
       turnRate: 0,
       speedNorm: 0,
       onGround: true,
@@ -280,9 +316,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
     // GTA-style interactive orbit camera offsets (mouse drag + wheel zoom)
     const camOrbit = {
-      yawOffset: 0,
-      pitchOffset: 0.2,
-      distance: 6.2,
+      yawOffset: 0.14,
+      pitchOffset: 0.16,
+      distance: 6.4,
       dragging: false,
       lastX: 0,
       lastY: 0,
@@ -290,23 +326,46 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     };
 
     const vehiclesData: VehicleState[] = INITIAL_VEHICLES.map((v) => ({ ...v }));
-    // Two autonomous ambient city sedans cruising the outer ring boulevard (x/z = ±52m)
+    // Three autonomous ambient city EVs + Al-Muhtasib (Hisbah) Patrol EV cruising coastal boulevard & ring
     const trafficCars: Array<{
       state: VehicleState;
       progress: number;
       speed: number;
+      isHisbahPatrol?: boolean;
+      laneX?: number;
+      laneDir?: number;
+      laneZ?: number;
       rig: VehicleRig | null;
     }> = [
       {
         state: {
+          id: 'traffic_hisbah',
+          label: 'Patroli Al-Muhtasib',
+          kind: 'sedan',
+          x: 2.8,
+          z: 8,
+          heading: Math.PI,
+          speed: 7.4,
+          colorHex: 0x162a35,
+        },
+        progress: 0,
+        speed: 7.4,
+        isHisbahPatrol: true,
+        laneX: 2.8,
+        laneDir: -1,
+        laneZ: 8,
+        rig: null,
+      },
+      {
+        state: {
           id: 'traffic_1',
-          label: 'Sedan Warga',
+          label: 'Sedan Warga EV',
           kind: 'sedan',
           x: -52,
           z: -20,
           heading: Math.PI,
           speed: 7.5,
-          colorHex: 0xc2b296,
+          colorHex: 0xd0c6b4,
         },
         progress: 0.12,
         speed: 8.2,
@@ -315,7 +374,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       {
         state: {
           id: 'traffic_2',
-          label: 'Sedan Niaga',
+          label: 'Sedan Niaga EV',
           kind: 'sedan',
           x: 52,
           z: 16,
@@ -328,6 +387,12 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         rig: null,
       },
     ];
+
+    // Live 24-hour city cycle (starts at 17:08 golden hour matching reference image!)
+    let cityHourFloat = 17.13;
+    let lastAdzanState = false;
+    let hisbahWarnCooldown = 0;
+    let supplyState = { ...INITIAL_SUPPLY_DELIVERY };
 
     const plotAnimScales = new Map<string, number>();
     const plotPrevTypes = new Map<string, BuildableType | null>();
@@ -367,6 +432,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     let waypointGroup: THREE.Group | null = null;
     let particleMesh: THREE.InstancedMesh | null = null;
     let envHandles: AnimatedEnvironmentHandles | null = null;
+    let coastalHandles: CoastalMetropolisHandles | null = null;
+    let skySunLight: THREE.DirectionalLight | null = null;
+    let skyHemiLight: THREE.HemisphereLight | null = null;
     const vehicleMeshes = new Map<string, VehicleRig>();
     const renderedPlotGroups = new Map<string, THREE.Group>();
 
@@ -433,7 +501,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     if (webglRenderer) {
       webglRenderer.outputColorSpace = THREE.SRGBColorSpace;
       webglRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-      webglRenderer.toneMappingExposure = 0.84;
+      webglRenderer.toneMappingExposure = 0.78;
       webglRenderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
       webglRenderer.setSize(initW, initH);
       webglRenderer.shadowMap.enabled = !isSoftwareGl;
@@ -458,6 +526,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       const hemiLight = new THREE.HemisphereLight(0x88c2f2, 0xa88a60, initTheme.hemiIntensity);
       hemiLight.position.set(0, 60, 0);
       scene.add(hemiLight);
+      skyHemiLight = hemiLight;
 
       const sunLight = new THREE.DirectionalLight(initTheme.sunHex, initTheme.sunIntensity);
       sunLight.position.set(45, 58, 35);
@@ -473,6 +542,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       sunLight.shadow.bias = -0.0004;
       sunLight.shadow.normalBias = 0.025;
       scene.add(sunLight);
+      skySunLight = sunLight;
 
       const rimLight = new THREE.DirectionalLight(0x9dc7ec, 0.52);
       rimLight.position.set(-42, 26, -48);
@@ -482,9 +552,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       const fabricBumpTex = createFabricBumpTexture();
       const charPack = { contactShadowTex: mats.contactShadowTex, fabricBumpTex };
 
-      // Ground valley & tiled courtyard
+      // Ground valley strictly on west/shoreline side (x <= 14.5) so turquoise coastal harbor sea shines openly!
       const ground = new THREE.Mesh(
-        new THREE.PlaneGeometry(340, 340),
+        new THREE.PlaneGeometry(185, 340),
         new THREE.MeshStandardMaterial({
           color: 0xc9b086,
           bumpMap: mats.bumpTex,
@@ -494,16 +564,17 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         }),
       );
       ground.rotation.x = -Math.PI / 2;
+      ground.position.set(-78, 0, 0);
       ground.receiveShadow = true;
       scene.add(ground);
 
-      const centralPlaza = new THREE.Mesh(new THREE.PlaneGeometry(56, 56), mats.courtyardTile);
+      const centralPlaza = new THREE.Mesh(new THREE.PlaneGeometry(42, 56), mats.courtyardTile);
       centralPlaza.rotation.x = -Math.PI / 2;
-      centralPlaza.position.set(0, 0.02, -12);
+      centralPlaza.position.set(-6.5, 0.02, -12);
       centralPlaza.receiveShadow = true;
       scene.add(centralPlaza);
 
-      // Realistic Asphalt City Boulevards with lane lines
+      // Realistic Asphalt Coastal Boulevard & Causeway
       const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 132), mats.asphaltRoad);
       roadNS.rotation.x = -Math.PI / 2;
       roadNS.position.set(0, 0.035, 0);
@@ -511,28 +582,26 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       scene.add(roadNS);
 
       const roadEWMat = mats.asphaltRoad.clone();
-      const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 132), roadEWMat);
+      const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 96), roadEWMat);
       roadEW.rotation.x = -Math.PI / 2;
       roadEW.rotation.z = Math.PI / 2;
-      roadEW.position.set(0, 0.038, 4);
+      roadEW.position.set(-10, 0.038, 4);
       roadEW.receiveShadow = true;
       scene.add(roadEW);
 
       for (const rz of [-52, 52]) {
-        const r = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 114), mats.asphaltRoad);
+        const r = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 72), mats.asphaltRoad);
         r.rotation.x = -Math.PI / 2;
         r.rotation.z = Math.PI / 2;
-        r.position.set(0, 0.032, rz);
+        r.position.set(-18, 0.032, rz);
         r.receiveShadow = true;
         scene.add(r);
       }
-      for (const rx of [-52, 52]) {
-        const r = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 114), mats.asphaltRoad);
-        r.rotation.x = -Math.PI / 2;
-        r.position.set(rx, 0.034, 0);
-        r.receiveShadow = true;
-        scene.add(r);
-      }
+      const westRing = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 114), mats.asphaltRoad);
+      westRing.rotation.x = -Math.PI / 2;
+      westRing.position.set(-52, 0.034, 0);
+      westRing.receiveShadow = true;
+      scene.add(westRing);
 
       for (const lm of WORLD_LANDMARKS) {
         const mesh = createLandmarkMesh(lm.kind, mats);
@@ -541,6 +610,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       }
 
       envHandles = populateEnvironmentInstancing(scene, mats, isSoftwareGl);
+      coastalHandles = buildCoastalMetropolis(scene, mats, isSoftwareGl);
 
       const syncPrayerLighting = (pt: PrayerTimeId) => {
         if (!scene) return;
@@ -628,13 +698,13 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       };
       syncWaypoint(propsRef.current.missionTargetPos);
 
-      // Articulated Realistic Protagonist
+      // Articulated Realistic Protagonist — Tariq (olive field jacket) & Layla (slate-teal abaya + cream hijab)
       playerContainer = new THREE.Group();
       scene.add(playerContainer);
       playerRig = createArticulatedCharacter(
         propsRef.current.gender,
-        propsRef.current.gender === 'pria' ? 0xf2ece1 : 0x1b4d44,
-        propsRef.current.gender === 'pria' ? 0x1b4d44 : 0xd8c7a8,
+        propsRef.current.gender === 'pria' ? 0x4c5844 : 0x1f3f4a,
+        propsRef.current.gender === 'pria' ? 0x2d362c : 0xe8dfd0,
         charPack,
       );
       playerContainer.add(playerRig.root);
@@ -645,8 +715,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         playerContainer.remove(playerRig.root);
         playerRig = createArticulatedCharacter(
           g,
-          g === 'pria' ? 0xf2ece1 : 0x1b4d44,
-          g === 'pria' ? 0x1b4d44 : 0xd8c7a8,
+          g === 'pria' ? 0x4c5844 : 0x1f3f4a,
+          g === 'pria' ? 0x2d362c : 0xe8dfd0,
           charPack,
         );
         playerContainer.add(playerRig.root);
@@ -662,6 +732,27 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
       for (const tc of trafficCars) {
         const vm = createVehicleMesh(tc.state, mats);
+        if (tc.isHisbahPatrol && coastalHandles) {
+          // Attach flashing blue/red Al-Muhtasib lightbar on roof
+          const barBase = new THREE.Mesh(
+            new THREE.BoxGeometry(1.15, 0.08, 0.24),
+            mats.darkIron,
+          );
+          barBase.position.set(0, 1.56, 0.05);
+          vm.bodyPivot.add(barBase);
+          const lampL = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.12, 0.2),
+            coastalHandles.hisbahBeaconMatL,
+          );
+          lampL.position.set(-0.32, 1.62, 0.05);
+          vm.bodyPivot.add(lampL);
+          const lampR = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.12, 0.2),
+            coastalHandles.hisbahBeaconMatR,
+          );
+          lampR.position.set(0.32, 1.62, 0.05);
+          vm.bodyPivot.add(lampR);
+        }
         vm.root.position.set(tc.state.x, 0, tc.state.z);
         scene.add(vm.root);
         tc.rig = vm;
@@ -693,6 +784,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         syncPlots: rebuildWebGlPlots,
         syncPrayerLighting,
         syncWaypoint,
+        resetSupply: () => {
+          supplyState = resetSupplyDelivery(supplyState);
+        },
       };
     } else {
       sceneSyncRef.current = {
@@ -704,6 +798,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
               plotPrevTypes.set(pl.id, pl.builtType);
             }
           }
+        },
+        resetSupply: () => {
+          supplyState = resetSupplyDelivery(supplyState);
         },
       };
     }
@@ -908,20 +1005,84 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         }
       }
 
-      // Autonomous peaceful ambient traffic cruising the outer city ring
+      // Continuous 24h coastal day/sunset/night cycle + Adzan mood trigger
+      if (curProps.screenState === 'playing') {
+        cityHourFloat = (cityHourFloat + dt * 0.045) % 24;
+      }
+      const timeState = evaluateCityTimeState(cityHourFloat);
+      if (timeState.isAdzanActive && !lastAdzanState && curProps.screenState === 'playing') {
+        soundEngine.playAdzanCue();
+      }
+      lastAdzanState = timeState.isAdzanActive;
+
+      if (hisbahWarnCooldown > 0) {
+        hisbahWarnCooldown = Math.max(0, hisbahWarnCooldown - dt);
+      }
+
+      if (scene && skySunLight && skyHemiLight) {
+        scene.background = new THREE.Color(timeState.skyTopHex);
+        if (scene.fog instanceof THREE.FogExp2) {
+          scene.fog.color.setHex(timeState.skyHorizonHex);
+          scene.fog.density = timeState.isNight ? 0.0044 : 0.0029;
+        }
+        skySunLight.color.setHex(timeState.sunHex);
+        skySunLight.intensity = timeState.sunIntensity;
+        skyHemiLight.intensity = timeState.hemiIntensity;
+        const elevRad = (timeState.sunElevationDeg * Math.PI) / 180;
+        const azim = (cityHourFloat / 24) * Math.PI * 2 - Math.PI * 0.5;
+        skySunLight.position.set(
+          Math.cos(azim) * 70,
+          Math.max(10, Math.sin(elevRad) * 68),
+          Math.sin(azim) * 50,
+        );
+        if (envHandles) {
+          envHandles.lampHeadMat.emissiveIntensity = timeState.lampGlow;
+          const phi = Math.PI * 0.5 - elevRad;
+          const theta = azim;
+          _sunDir.setFromSphericalCoords(1, phi, theta);
+          envHandles.sky.material.uniforms['sunPosition'].value.copy(_sunDir);
+        }
+      }
+
+      if (coastalHandles && curProps.screenState !== 'paused') {
+        coastalHandles.updateAnimations(
+          elapsedSec,
+          timeState.isNight,
+          timeState.lampGlow,
+          supplyState.phase,
+        );
+      }
+
+      // Autonomous ambient traffic + Al-Muhtasib patrol EV (calms down during Adzan)
       if (curProps.screenState !== 'paused') {
+        const pace = timeState.trafficPaceMultiplier;
         for (const tc of trafficCars) {
-          tc.progress = (tc.progress + (tc.speed * dt) / 416) % 1;
-          const sample = sampleRingLoop(tc.progress);
-          tc.state.x = sample.x;
-          tc.state.z = sample.z;
-          tc.state.heading = sample.heading;
+          const effSpeed = tc.speed * pace;
+          if (tc.isHisbahPatrol && tc.laneX !== undefined && tc.laneZ !== undefined) {
+            tc.laneZ += (tc.laneDir ?? -1) * effSpeed * dt;
+            if (tc.laneZ < -54) {
+              tc.laneZ = -54;
+              tc.laneDir = 1;
+            } else if (tc.laneZ > 54) {
+              tc.laneZ = 54;
+              tc.laneDir = -1;
+            }
+            tc.state.x = tc.laneX;
+            tc.state.z = tc.laneZ;
+            tc.state.heading = (tc.laneDir ?? -1) > 0 ? 0 : Math.PI;
+          } else {
+            tc.progress = (tc.progress + (effSpeed * dt) / 416) % 1;
+            const sample = sampleRingLoop(tc.progress);
+            tc.state.x = Math.min(8.5, sample.x);
+            tc.state.z = sample.z;
+            tc.state.heading = sample.heading;
+          }
           if (tc.rig) {
-            tc.rig.root.position.set(sample.x, 0, sample.z);
-            tc.rig.root.rotation.y = sample.heading;
+            tc.rig.root.position.set(tc.state.x, 0, tc.state.z);
+            tc.rig.root.rotation.y = tc.state.heading;
             tc.rig.bodyPivot.position.y = Math.sin(elapsedSec * 10 + tc.progress * 20) * 0.008;
             for (const w of tc.rig.wheels) {
-              w.rotation.x -= tc.speed * dt * 2.2;
+              w.rotation.x -= effSpeed * dt * 2.2;
             }
           }
         }
@@ -957,11 +1118,11 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       }
 
       if (curProps.screenState === 'title') {
-        tourAngle += dt * 0.14;
-        const camX = Math.sin(tourAngle) * 38;
-        const camZ = Math.cos(tourAngle) * 36 - 4;
-        camera.position.set(camX, 16.5, camZ);
-        camera.lookAt(0, 4.5, -14);
+        tourAngle += dt * 0.1;
+        const camX = -10 + Math.sin(tourAngle) * 20;
+        const camZ = 42 + Math.cos(tourAngle) * 10;
+        camera.position.set(camX, 13.5, camZ);
+        camera.lookAt(34, 8.5, -18);
       } else if (curProps.screenState === 'playing') {
         const canControl = !curProps.interactionModalOpen;
         const colliders = buildWorldColliders(curProps.plots);
@@ -1084,6 +1245,17 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
             if (Math.abs(vNow.speed) > 4 && Math.random() < 0.35) {
               spawnBurst(vNow.x, 0.15, vNow.z, 1);
+            }
+
+            // Mild Hisbah warning if driving recklessly close to strolling citizens
+            if (Math.abs(vNow.speed) > 5.0 && hisbahWarnCooldown <= 0) {
+              for (const c of citizensSim) {
+                if (Math.hypot(vNow.x - c.baseX, vNow.z - c.z) < 2.2) {
+                  hisbahWarnCooldown = 7.0;
+                  curProps.onHisbahTrafficWarning();
+                  break;
+                }
+              }
             }
 
             const targetFov = 56 + Math.min(13, Math.abs(vNow.speed) * 0.52);
@@ -1267,6 +1439,13 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           camera.lookAt(_camTarget);
         }
 
+        // Step Port Warehouse -> Dapur Umum Baitul Mal Supply Delivery Mission
+        const supplyStep = stepSupplyDelivery(supplyState, playerState.x, playerState.z, dt);
+        supplyState = supplyStep.next;
+        if (supplyStep.event) {
+          curProps.onSupplyEvent(supplyStep.event);
+        }
+
         hudSyncAccum += dt;
         if (hudSyncAccum >= 0.12) {
           hudSyncAccum = 0;
@@ -1283,6 +1462,13 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             playerX: playerState.x,
             playerZ: playerState.z,
             playerHeading: playerState.heading,
+            formattedClock: timeState.formattedClock,
+            livePrayerTime: timeState.prayerTime,
+            isAdzanActive: timeState.isAdzanActive,
+            isNight: timeState.isNight,
+            supplyPhase: supplyState.phase,
+            supplyTimeRemainingSec: supplyState.timeRemainingSec,
+            supplyCompletedCount: supplyState.completedCount,
           });
         }
       }

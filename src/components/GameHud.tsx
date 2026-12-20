@@ -9,11 +9,24 @@ import { getActiveMission } from '../game/rules';
 import { GameSessionState, ProfessionId } from '../game/types';
 import { ProximityContext } from './WorldViewport';
 
+export type RadioChannelId = 'off' | 'berita_pasar' | 'podcast_hikmah' | 'perkusi_akustik';
+
+export const RADIO_CHANNELS: Array<{ id: RadioChannelId; label: string }> = [
+  { id: 'off', label: 'Off' },
+  { id: 'berita_pasar', label: 'Berita Pasar' },
+  { id: 'podcast_hikmah', label: 'Podcast Hikmah' },
+  { id: 'perkusi_akustik', label: 'Perkusi Akustik' },
+];
+
 interface GameHudProps {
   session: GameSessionState;
   proximity: ProximityContext;
   muted: boolean;
+  radioChannel: RadioChannelId;
   onToggleMute: () => void;
+  onCycleRadio: () => void;
+  onSwapCharacter: () => void;
+  onResetSupplyMission: () => void;
   onOpenPause: () => void;
   onOpenCodex: () => void;
   onOpenBuildMenu: () => void;
@@ -27,7 +40,11 @@ export const GameHud: React.FC<GameHudProps> = ({
   session,
   proximity,
   muted,
+  radioChannel,
   onToggleMute,
+  onCycleRadio,
+  onSwapCharacter,
+  onResetSupplyMission,
   onOpenPause,
   onOpenCodex,
   onOpenBuildMenu,
@@ -39,9 +56,10 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [dockCollapsed, setDockCollapsed] = useState(false);
 
   const activeMission = getActiveMission(session);
-  const currentPrayer = PRAYER_SEQUENCE[session.prayerIndex];
+  const currentPrayer = proximity.livePrayerTime || PRAYER_SEQUENCE[session.prayerIndex];
   const eraInfo = STORY_ERAS[session.character.storyEra];
   const builtCount = session.plots.filter((p) => p.builtType !== null).length;
+  const radioLabel = RADIO_CHANNELS.find((r) => r.id === radioChannel)?.label ?? 'Off';
 
   const targetLandmark = activeMission?.targetLandmarkId
     ? WORLD_LANDMARKS.find((l) => l.id === activeMission.targetLandmarkId) || null
@@ -60,22 +78,42 @@ export const GameHud: React.FC<GameHudProps> = ({
     <div className="fixed inset-0 z-10 pointer-events-none">
       {/* TOP-LEFT PERIMETER CLUSTER: Character, Era, Prayer Time & Live Metrics */}
       <div className="fixed top-3 left-3 sm:top-4 sm:left-4 pointer-events-auto rounded-xl border border-[#c8a253]/30 bg-[#0d1c18]/92 px-3 py-2.5 sm:px-4 sm:py-3 shadow-lg max-w-[calc(100vw-164px)] sm:max-w-[360px]">
-        <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[#cfc6b0] truncate">
-          <span className="font-semibold text-[#f5efe2] truncate">
-            {session.character.name}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>{session.character.gender === 'pria' ? 'Ikhwan' : 'Akhwat'}</span>
-          <span aria-hidden="true" className="hidden sm:inline">·</span>
-          <span className="hidden sm:inline">Waktu {currentPrayer}</span>
-          <span aria-hidden="true" className="hidden sm:inline">·</span>
-          <span className="hidden sm:inline">Hari {session.dayCount}</span>
+        <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-[#cfc6b0]">
+          <div className="flex items-center gap-1.5 truncate">
+            <span className="font-semibold text-[#f5efe2] truncate">
+              {session.character.gender === 'pria' ? 'Tariq' : 'Layla'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-num font-semibold text-[#f5d07a]">
+              {proximity.formattedClock}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{currentPrayer}</span>
+          </div>
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onSwapCharacter();
+            }}
+            className="px-2 py-0.5 rounded bg-[#18382f] hover:bg-[#224f42] border border-[#c8a253]/35 text-[10px] font-bold text-[#f5e7c1] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            [C] {session.character.gender === 'pria' ? 'Ke Layla' : 'Ke Tariq'}
+          </button>
         </div>
 
-        <div className="mt-0.5 text-[10px] sm:text-[11px] text-[#9ec4b9] truncate">
-          {session.character.storyEra === 'pra_daulah'
-            ? 'Alur Perjuangan Dakwah & Thariqah'
-            : 'Alur Naungan Daulah Khilafah Islam'}
+        <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[#9ec4b9] truncate">
+          <span className="truncate">
+            {session.character.storyEra === 'pra_daulah'
+              ? 'Madinat Al-Noor · Perjuangan Dakwah'
+              : 'Madinat Al-Noor · Daulah Khilafah'}
+          </span>
+          {proximity.isAdzanActive && (
+            <span className="px-1.5 py-0.5 rounded bg-[#c89b3c] text-[#0c1815] font-bold text-[10px] shrink-0">
+              Adzan {currentPrayer}
+            </span>
+          )}
         </div>
 
         {/* Hero-to-Kicker 3:1 Tabular Readouts */}
@@ -125,21 +163,58 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       </div>
 
-      {/* SUBTLE FEEDBACK BANNER (Anchored below Top-Left Card on desktop so center Masjid vista stays 100% clear) */}
-      {session.lastFeedback && (
-        <div
-          className={`fixed top-[186px] left-4 hidden lg:block max-w-[360px] rounded-xl border px-3.5 py-2.5 shadow-lg ${
-            session.lastFeedback.tone === 'teguran'
-              ? 'bg-[#2c1515]/95 border-[#d96b5f]/50 text-[#fce8e6]'
-              : 'bg-[#0e221d]/92 border-[#c8a253]/35 text-[#f5efe2]'
-          }`}
-        >
-          <div className="text-xs font-bold">{session.lastFeedback.title}</div>
-          <div className="text-[11px] text-[#cfc8b6] leading-snug mt-0.5 line-clamp-2">
-            {session.lastFeedback.detail}
+      {/* Supply Delivery Mini-Mission Status Bar & Feedback Stack below Top-Left Card */}
+      <div className="fixed top-[186px] left-4 hidden lg:flex flex-col gap-2 max-w-[360px] pointer-events-auto">
+        {proximity.supplyPhase === 'carrying' && (
+          <div className="rounded-xl border border-[#28c794]/50 bg-[#0d221c]/94 px-3.5 py-2.5 shadow-lg">
+            <div className="flex items-center justify-between text-xs font-bold text-[#6ee7b7]">
+              <span>Antar Suplai → Dapur Umum Baitul Mal</span>
+              <span className="font-mono-num text-[#f5d07a]">
+                {Math.ceil(proximity.supplyTimeRemainingSec)} dtk
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#07100e] overflow-hidden">
+              <div
+                className="h-full bg-[#28c794] origin-left transition-transform duration-150"
+                style={{
+                  transform: `scaleX(${Math.max(0, Math.min(1, proximity.supplyTimeRemainingSec / 75))})`,
+                }}
+              />
+            </div>
           </div>
-        </div>
-      )}
+        )}
+        {proximity.supplyPhase === 'expired' && (
+          <div className="rounded-xl border border-[#d96b5f]/50 bg-[#2c1515]/94 px-3.5 py-2 shadow-lg flex items-center justify-between gap-2">
+            <span className="text-xs text-[#fce8e6]">Waktu pengiriman logistik habis.</span>
+            <button
+              type="button"
+              onClick={onResetSupplyMission}
+              className="px-2.5 py-1 rounded bg-[#c89b3c] text-[#0c1815] font-bold text-[11px] cursor-pointer shrink-0"
+            >
+              Ulangi
+            </button>
+          </div>
+        )}
+        {proximity.supplyPhase === 'idle' && (
+          <div className="rounded-xl border border-[#f5b942]/35 bg-[#0e1f1b]/88 px-3 py-1.5 text-[11px] text-[#e6d7b0]">
+            Logistik Pelabuhan → Dapur Umum (Titik emas di selatan-timur)
+          </div>
+        )}
+        {session.lastFeedback && (
+          <div
+            className={`rounded-xl border px-3.5 py-2.5 shadow-lg ${
+              session.lastFeedback.tone === 'teguran'
+                ? 'bg-[#2c1515]/95 border-[#d96b5f]/50 text-[#fce8e6]'
+                : 'bg-[#0e221d]/92 border-[#c8a253]/35 text-[#f5efe2]'
+            }`}
+          >
+            <div className="text-xs font-bold">{session.lastFeedback.title}</div>
+            <div className="text-[11px] text-[#cfc8b6] leading-snug mt-0.5 line-clamp-2">
+              {session.lastFeedback.detail}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* TOP-RIGHT PERIMETER CLUSTER: Live Geometric Minimap & Utility Controls */}
       <div className="fixed top-3 right-3 sm:top-4 sm:right-4 pointer-events-auto flex items-start gap-2">
@@ -201,15 +276,33 @@ export const GameHud: React.FC<GameHudProps> = ({
           <svg
             viewBox="0 0 116 116"
             className="w-28 h-28 rounded-lg bg-[#132620]"
-            aria-label="Peta Kota Madinatul Nur"
+            aria-label="Peta Kota Madinat Al-Noor"
           >
-            {/* Outer Ring & Cross Boulevards */}
+            {/* Turquoise Coastal Harbor Bay (East x > 14.5) */}
             <rect
-              x={toMapCoord(-52)}
-              y={toMapCoord(-52)}
-              width={toMapCoord(52) - toMapCoord(-52)}
-              height={toMapCoord(52) - toMapCoord(-52)}
-              fill="none"
+              x={toMapCoord(14.5)}
+              y="0"
+              width={116 - toMapCoord(14.5)}
+              height="116"
+              fill="#1b5e6b"
+            />
+            {/* East Campus Quay Terrace */}
+            <rect
+              x={toMapCoord(15)}
+              y={toMapCoord(-38)}
+              width={toMapCoord(39) - toMapCoord(15)}
+              height={toMapCoord(54) - toMapCoord(-38)}
+              fill="#264038"
+            />
+            {/* Grand Waterfront Mosque Island */}
+            <circle cx={toMapCoord(64)} cy={toMapCoord(-28)} r="7" fill="#1e8a8a" />
+
+            {/* Outer West Ring & Coastal Boulevard */}
+            <line
+              x1={toMapCoord(-52)}
+              y1={toMapCoord(-52)}
+              x2={toMapCoord(-52)}
+              y2={toMapCoord(52)}
               stroke="#2c443c"
               strokeWidth="4"
             />
@@ -218,17 +311,35 @@ export const GameHud: React.FC<GameHudProps> = ({
               y1={toMapCoord(-62)}
               x2={toMapCoord(0)}
               y2={toMapCoord(62)}
-              stroke="#355248"
+              stroke="#3b5b50"
               strokeWidth="5"
             />
             <line
               x1={toMapCoord(-62)}
               y1={toMapCoord(4)}
-              x2={toMapCoord(62)}
+              x2={toMapCoord(36)}
               y2={toMapCoord(4)}
               stroke="#355248"
               strokeWidth="5"
             />
+
+            {/* Supply Pickup / Dropoff Beacons */}
+            {proximity.supplyPhase !== 'carrying' && (
+              <circle
+                cx={toMapCoord(11.5)}
+                cy={toMapCoord(38)}
+                r="3.6"
+                fill="#f5b942"
+              />
+            )}
+            {proximity.supplyPhase === 'carrying' && (
+              <circle
+                cx={toMapCoord(-13.5)}
+                cy={toMapCoord(-28)}
+                r="4"
+                fill="#28c794"
+              />
+            )}
 
             {/* Build Plots */}
             {session.plots.map((pl) => (
@@ -277,6 +388,20 @@ export const GameHud: React.FC<GameHudProps> = ({
               <polygon points="0,-5.5 4,4.5 0,2.5 -4,4.5" fill="#ffffff" />
             </g>
           </svg>
+          <div className="mt-1 flex items-center justify-between gap-1 text-[10px]">
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onCycleRadio();
+              }}
+              className="px-1.5 py-0.5 rounded bg-[#142d26] hover:bg-[#1e4238] border border-[#c8a253]/30 text-[#d9c391] font-semibold truncate max-w-[112px] cursor-pointer"
+              title="Ganti Saluran Radio Kendaraan"
+            >
+              Radio: {radioLabel}
+            </button>
+          </div>
           {proximity.activeVehicleLabel && (
             <div className="mt-1 text-center font-mono-num text-[11px] font-bold text-[#d9b15f]">
               {proximity.speedKmh} km/j
